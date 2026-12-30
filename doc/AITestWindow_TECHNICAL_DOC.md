@@ -4,8 +4,8 @@
 | --- | --- |
 | 文档版本 | **v1.0**（基线 Baseline） |
 | 发布日期 | 2026-12-30 |
-| 对应代码基线 | 仓库初始 Git 提交 `19de9b3`，tag `doc-v1.0` |
-| 文档位置 | `doc/AITestWindow_TECHNICAL_DOC.md`（`doc/` 不纳入 Git，版本由文内元数据管理） |
+| 对应代码基线 | `main` / `origin/main` 提交 `35dbd59`（`Initial commit: AITestWindow Qt test window (doc v1.0 baseline)`）；tag `doc-v1.0` 指向同一提交 |
+| 文档位置 | `doc/AITestWindow_TECHNICAL_DOC.md`（随 Git 跟踪；远端 `origin` 为 `https://github.com/Vitalemontea/CNC_AI_QT_TestWindow.git`） |
 | 版本管理与迭代契约 | 见第 10 章 |
 
 ## 程序信息
@@ -16,9 +16,9 @@
 - **代码/目录结构（当前工作区快照）**：
 
 ```text
-/home/gsk/cncAI/TestWindowQT/          # Git 仓库根目录（.gitignore 忽略 doc/ 与两个 build-*）
+/home/gsk/cncAI/TestWindowQT/          # Git 仓库根目录（origin: github.com/Vitalemontea/CNC_AI_QT_TestWindow.git；main 跟踪 origin/main，HEAD 35dbd59）
 ├── .git/                         # Git 版本库
-├── .gitignore                    # 忽略 doc/、build-AITestWindow-E2000Q-Release/、build-AITestWindow-unknown-Debug/
+├── .gitignore                    # 忽略 .workbuddy、build-AITestWindow-E2000Q-Release、build-AITestWindow-unknown-Debug
 ├── AITestWindow/
 │   ├── AITestWindow.pro          # qmake 工程定义
 │   ├── AITestWindow.pro.user     # Qt Creator 本机 kit / 构建配置
@@ -26,11 +26,11 @@
 │   ├── mainwindow.cpp            # 主窗口控制逻辑、进程管理、协议解析
 │   ├── mainwindow.h              # MainWindow 类声明与状态字段
 │   └── mainwindow.ui             # 全部界面控件与布局（Qt Designer）
-├── doc/                          # 技术文档目录（Git 忽略）
-│   └── AITestWindow_TECHNICAL_DOC.md   # 本文档，当前版本 v1.0
+├── doc/                          # 技术文档目录（随 Git 跟踪）
+│   └── AITestWindow_TECHNICAL_DOC.md   # 本文档，当前版本 v1.0，已随提交 35dbd59 入库
 ├── build-AITestWindow-E2000Q-Release/  # 目标板交叉构建产物（Git 忽略）
 ├── build-AITestWindow-unknown-Debug/   # 主机调试构建产物（Git 忽略）
-└── .workbuddy/                   # 工作区记录/记忆（非程序运行依赖）
+└── .workbuddy/                   # 工作区记录/记忆（非程序运行依赖，Git 忽略）
 ```
 
 - **核心入口文件与关键模块（可粘贴）**：
@@ -662,12 +662,12 @@ AITestWindow/
 ├── mainwindow.cpp            # 全部运行逻辑（进程/状态机/协议/键盘/高亮）
 └── mainwindow.ui             # 全部界面控件与布局
 
-doc/                                # 技术文档目录（.gitignore 忽略，不随 Git 跟踪）
+doc/                                # 技术文档目录（随 Git 跟踪）
 └── AITestWindow_TECHNICAL_DOC.md   # 本文档（v1.0 基线），后续版本迭代见第 10 章
-.gitignore                          # 忽略 doc/ 与两个构建目录
+.gitignore                          # 忽略 .workbuddy 与两个构建目录
 build-AITestWindow-E2000Q-Release/  # 目标板 arm64 Release 构建输出（Git 忽略）
 build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
-.workbuddy/                         # 工作过程记录（非构建依赖，当前随仓库跟踪）
+.workbuddy/                         # 工作过程记录（非构建依赖，Git 忽略）
 ```
 
 ### 9.2 开发约定（从现有代码归纳）
@@ -681,7 +681,7 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
 7. **状态集中管理**：所有控件启用状态经 `updateControls()`；权限判断先看 `isBusy()`；后台列表刷新不纳入 busy。
 8. **Qt 5.3.2 兼容写法**：信号连接用 `static_cast`，避免 Qt 5.4/5.6/5.7/5.10 新 API；新增代码需用 `/opt/arm64-qt-5.3.2/bin/qmake` 交叉验证。
 9. **无鼠标可操作**：按钮/列表通过全局 `eventFilter` 支持回车；输入框用 `returnPressed`；启动聚焦 `question`；任何交互修改后需验证 Enter 路径及焦点不误触。
-10. **Git 版本管理与忽略规则**：仓库根目录已初始化 Git，`.gitignore` 忽略 `doc/`、`build-AITestWindow-E2000Q-Release/`、`build-AITestWindow-unknown-Debug/`；修改前先查看 `git status`/`git diff`，文档变更按第 10 章迭代契约登记版本。
+10. **Git 版本管理与忽略规则**：仓库根目录已初始化 Git 并关联远端 `origin`（`https://github.com/Vitalemontea/CNC_AI_QT_TestWindow.git`），分支 `main` 跟踪 `origin/main`；当前跟踪 `.gitignore`、`AITestWindow/` 下 6 个工程文件与 `doc/AITestWindow_TECHNICAL_DOC.md`；`.gitignore` 忽略 `.workbuddy`、`build-AITestWindow-E2000Q-Release`、`build-AITestWindow-unknown-Debug`。修改前先查看 `git status`/`git diff`，文档变更按第 10 章迭代契约登记版本。
 11. **构建清理**：切换宏（如 `GSK_AGENTC_USE_PROXY`）后必须重新执行 qmake 并清理对象，避免旧定义/旧 `ui_mainwindow.h`/旧 moc 残留。
 
 ---
@@ -690,7 +690,7 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
 
 ### 10.1 版本号规则与文件约定
 
-- **唯一主文档**：`doc/AITestWindow_TECHNICAL_DOC.md`（本文件）。`doc/` 不纳入 Git，文档版本由文首元数据 + 10.2 版本记录表独立管理。
+- **唯一主文档**：`doc/AITestWindow_TECHNICAL_DOC.md`（本文件），随 Git 跟踪并推送到 `origin`；历史版本由 Git 提交和 tag `doc-vX.Y` 追溯，当前版本号同时记录在文首元数据与 10.2 版本记录表。
 - **版本号格式**：`vMAJOR.MINOR`，必要时可加 `PATCH`（`vMAJOR.MINOR.PATCH`）。
 
 | 位 | 递增条件 | 示例 |
@@ -699,19 +699,19 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
 | MINOR | 新增或调整模块、界面交互、配置项、流程、状态字段，且向后兼容 | v1.0 → v1.1 |
 | PATCH | 文字勘误、格式、链接、图表微调，不改变技术事实 | v1.0 → v1.0.1 |
 
-- **归档路径**：发布新版本前，旧版快照复制到 `doc/archive/AITestWindow_TECHNICAL_DOC_v<旧版本>.md`（随 `doc/` 一起被 Git 忽略），主文件只保留当前版本。
+- **归档方式**：旧版由 Git 历史（tag `doc-vX.Y` 已包含 `doc/`）保留；如需离线交付快照，可复制到 `doc/archive/AITestWindow_TECHNICAL_DOC_v<旧版本>.md`（可选，随 `doc/` 一起提交），主文件只维护当前版本。
 
 ### 10.2 版本记录（只追加，不删除/不改写历史行）
 
 | 版本 | 日期 | 状态 | 对应代码基线 | 变更摘要 | 修订 |
 | --- | --- | --- | --- | --- | --- |
-| v1.0 | 2026-12-30 | 基线（Baseline） | 初始 Git 提交 `19de9b3`，tag `doc-v1.0` | 首版：程序信息、概览、9 章正文（定位/架构/流程/模块/数据配置/接口/部署/非功能/目录约定）、待确认问题清单；文档移入 `doc/` 并纳入版本管理 | 待确认 |
+| v1.0 | 2026-12-30 | 基线（Baseline） | `main` / `origin/main` 提交 `35dbd59`，tag `doc-v1.0` 指向同一提交 | 首版：程序信息、概览、9 章正文（定位/架构/流程/模块/数据配置/接口/部署/非功能/目录约定）、待确认问题清单；文档位于 `doc/` 并随 Git 跟踪，仓库已推送 `origin`；`.gitignore` 忽略 `.workbuddy` 与两个 `build-*`；tag `doc-v1.0` 已对齐基线提交 `35dbd59` | 待确认 |
 | v1.1（预留） | 待定 | 待发布 | — | 后续功能/界面/配置类迭代在此登记（发布时替换本行占位） | — |
 | v2.0（预留） | 待定 | 待发布 | — | 架构/协议/部署形态级变更预留（发布时替换本行占位） | — |
 
 ### 10.3 迭代契约（强制约定）
 
-1. **单一主文档**：技术说明只维护本文件，不另建副本；旧版本以 `doc/archive/` 快照 + 10.2 记录表追溯。
+1. **单一主文档**：技术说明只维护本文件，不另建副本；旧版本由 Git 历史（tag `doc-vX.Y`，含 `doc/`）与 10.2 版本记录表追溯，必要时另存 `doc/archive/` 快照。
 2. **代码与文档同迭代交付**：凡影响行为、接口、界面、配置、编译宏、超时参数的代码修改，必须在同一次迭代内更新本文件对应章节；文档未同步视为迭代未完成，不得烧板发布。
 3. **每次升版必做四项**：
    - 改文首元数据（文档版本、发布日期、对应代码基线）；
@@ -719,20 +719,20 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
    - 修订受影响章节，保持第 4 章模块说明的“职责/输入/输出/关键逻辑/注意事项”五段式；
    - 更新“待确认问题”清单：新问题追加编号，已闭环问题保留原文并标注结论与关闭版本。
 4. **版本号选取**：按 10.1 规则由改动性质决定；一次迭代内多处小改可合并为一条版本记录，发布时只保留最终版本行。
-5. **代码基线锚定**：文档发布 `vX.Y` 时，在代码仓库打轻量 tag `doc-vX.Y` 指向与文档一致的代码提交，并在版本记录“对应代码基线”列填写该 tag 与短 commit；`doc/` 被忽略，tag 仅锚定代码。
-6. **文档状态定义**：`草案`（修改中，不可作为联调依据）→ `评审中` → `基线/已发布`（与代码基线和 tag 一致）→ `已废弃`（被新版取代，仅存于归档）。
+5. **代码基线锚定**：文档发布 `vX.Y` 时，在仓库打轻量 tag `doc-vX.Y` 指向与文档一致的提交（`doc/` 随仓库跟踪，tag 同时锚定代码与文档），并在版本记录“对应代码基线”列填写该 tag 与短 commit。当前 tag `doc-v1.0` 指向基线提交 `35dbd59`（与 `main` / `origin/main` 一致）。
+6. **文档状态定义**：`草案`（修改中，不可作为联调依据）→ `评审中` → `基线/已发布`（与代码基线和 tag 一致）→ `已废弃`（被新版取代，仅存于历史版本/tag）。
 7. **禁止事项**：不得无记录修改版本号；不得删除或回写历史版本记录行；不得在文档中写入 API Key、密码等敏感信息；未验证内容必须标注“待确认”，不得编造；不得在 `doc/` 内混放构建产物。
 8. **修订人**：当前维护者待确认；每次发布由实际修订人填写 10.2“修订”列。
 
 ### 10.4 迭代操作清单（按序执行）
 
 1. 提交当前代码到 Git，保持工作区干净（`git status` 无未提交变更）。
-2. 若是发布新版本：复制主文件到 `doc/archive/AITestWindow_TECHNICAL_DOC_v<当前版本>.md` 冻结旧版。
+2. 若是发布新版本：确认当前版本已提交到 Git（旧版可由 tag `doc-vX.Y` 追溯）；如需离线快照，可另存 `doc/archive/AITestWindow_TECHNICAL_DOC_v<当前版本>.md`。
 3. 按 10.1 选定新版本号，更新文首元数据与 10.2 版本记录表中对应的预留行。
 4. 修改代码/界面后，同步修订受影响章节与第 5 章配置清单（宏、超时、控件对象名等）。
 5. 核对“待确认问题”清单，新增或闭环条目。
 6. 完成 Qt 5.3.2 arm64 与主机两套构建验证，并将结果写入版本记录摘要。
-7. 提交代码并打 tag `doc-vX.Y`；提交说明中引用文档版本号（如 `docs: sync AITestWindow_TECHNICAL_DOC v1.1`）。
+7. 提交代码（含 `doc/AITestWindow_TECHNICAL_DOC.md`）并打 tag `doc-vX.Y`，推送 `main` 与 tag 到 `origin`；提交说明中引用文档版本号（如 `docs: sync AITestWindow_TECHNICAL_DOC v1.1`）。
 
 ---
 
@@ -756,5 +756,5 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
 ### 附：文档依据
 
 - 当前源码：`AITestWindow/main.cpp`、`mainwindow.h`、`mainwindow.cpp`、`mainwindow.ui`、`AITestWindow.pro`、`AITestWindow.pro.user`。
-- 构建与交互验证记录：`.workbuddy/memory/2026-12-24.md`（含键盘/回车、预设列表、代理环境、Qt 5.3.2 兼容等迭代记录）。
+- 构建与交互验证记录：`.workbuddy/memory/2026-12-24.md`（含键盘/回车、预设列表、代理环境、Qt 5.3.2 兼容等迭代记录；该目录当前由 `.gitignore` 忽略，仅存在于本地工作区）。
 - 后端接口契约：此前提供的 `QT_INTEGRATION.md`（JSONL 事件、命令矩阵、Qt 5.3.2 适配要求）。该文件当前未出现在工作区，部署归档状态待确认。
