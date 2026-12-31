@@ -18,6 +18,7 @@ class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPlainTextEdit;
+class StreamMarkdownView;
 class QPushButton;
 class QLabel;
 class QTreeWidget;
@@ -58,7 +59,8 @@ private:
     QByteArray agentBuffer_, queryBuffer_;
     QHash<QString, Tool> tools_;
     QListWidget *sessions_, *presetList_;
-    QPlainTextEdit *chat_, *think_, *toolDetails_;
+    StreamMarkdownView *chat_;
+    QPlainTextEdit *think_, *toolDetails_;
     QTreeWidget *toolList_;
     QLineEdit *input_;
     QPushButton *new_, *refresh_, *send_, *stop_, *toggleDetails_;
@@ -87,6 +89,7 @@ private:
     void onAgentFinished(int code);
     void finishRound(const QString &error = QString());
     void append(QPlainTextEdit *edit, const QString &text);
+    void appendChatMarkdown(const QString &markdown);
     bool consume(QByteArray &buffer, const QByteArray &data,
                  const std::function<void(const QJsonObject &)> &receive);
     void readAgent();

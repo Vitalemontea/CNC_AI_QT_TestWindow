@@ -2,32 +2,39 @@
 
 | 文档项 | 内容 |
 | --- | --- |
-| 文档版本 | **v1.0**（基线 Baseline） |
-| 发布日期 | 2026-12-30 |
-| 对应代码基线 | `main` / `origin/main` 提交 `35dbd59`（`Initial commit: AITestWindow Qt test window (doc v1.0 baseline)`）；tag `doc-v1.0` 指向同一提交 |
+| 文档版本 | **v1.1**（修订完成，待提交并打 tag `doc-v1.1`） |
+| 发布日期 | 2026-12-31 |
+| 对应代码基线 | 基于 `ba03881`（`doc fix`，其父提交 `35dbd59` 为 tag `doc-v1.0`）的工作区修改：新增 `StreamMarkdownView` 流式 Markdown 渲染（含受控内联颜色）并接入 `chat`；代码提交与 tag `doc-v1.1` 待完成 |
 | 文档位置 | `doc/AITestWindow_TECHNICAL_DOC.md`（随 Git 跟踪；远端 `origin` 为 `https://github.com/Vitalemontea/CNC_AI_QT_TestWindow.git`） |
 | 版本管理与迭代契约 | 见第 10 章 |
 
 ## 程序信息
 
 - **项目名称**：AITestWindow（GSK-AgentC 本地 Qt 测试窗口）
-- **一句话定位**：运行在开发板上的 Qt Widgets 桌面窗口，直接通过 `QProcess` 驱动本机 `gsk-agentc` 后端，完成会话管理、流式问答、Think 与工具调用展示、停止生成和历史回显。
-- **技术栈**：C++11、Qt Widgets（目标板 Qt 5.3.2，兼容主机 Qt 5）、qmake、`QProcess`、JSON Lines（JSONL）、本地 C 后端 `gsk-agentc`；代理仅通过子进程环境变量 `https_proxy` 注入。
+- **一句话定位**：运行在开发板上的 Qt Widgets 桌面窗口，直接通过 `QProcess` 驱动本机 `gsk-agentc` 后端，完成会话管理、流式 Markdown 问答、Think 与工具调用展示、停止生成和历史回显。
+- **技术栈**：C++11、Qt Widgets（目标板 Qt 5.3.2，兼容主机 Qt 5）、qmake、`QProcess`、JSON Lines（JSONL）、本地 C 后端 `gsk-agentc`、md4c 0.5.3（`md4c-html`，随仓库提供的 ARM64 动态库，输出经标签白名单过滤并支持受控内联颜色）；代理仅通过子进程环境变量 `https_proxy` 注入。
 - **代码/目录结构（当前工作区快照）**：
 
 ```text
-/home/gsk/cncAI/TestWindowQT/          # Git 仓库根目录（origin: github.com/Vitalemontea/CNC_AI_QT_TestWindow.git；main 跟踪 origin/main，HEAD 35dbd59）
+/home/gsk/cncAI/TestWindowQT/          # Git 仓库根目录（origin: github.com/Vitalemontea/CNC_AI_QT_TestWindow.git；main 跟踪 origin/main，HEAD ba03881）
 ├── .git/                         # Git 版本库
 ├── .gitignore                    # 忽略 .workbuddy、build-AITestWindow-E2000Q-Release、build-AITestWindow-unknown-Debug
 ├── AITestWindow/
-│   ├── AITestWindow.pro          # qmake 工程定义
+│   ├── AITestWindow.pro          # qmake 工程定义（含 md4c 头文件/库链接与 rpath）
 │   ├── AITestWindow.pro.user     # Qt Creator 本机 kit / 构建配置
 │   ├── main.cpp                  # 程序入口、命令行参数解析
-│   ├── mainwindow.cpp            # 主窗口控制逻辑、进程管理、协议解析
+│   ├── mainwindow.cpp            # 主窗口控制逻辑、进程管理、协议解析、Markdown 喂流
 │   ├── mainwindow.h              # MainWindow 类声明与状态字段
-│   └── mainwindow.ui             # 全部界面控件与布局（Qt Designer）
+│   ├── mainwindow.ui             # 全部界面控件与布局（chat 提升为 StreamMarkdownView）
+│   ├── streammarkdownview.h      # 流式 Markdown 控件声明
+│   ├── streammarkdownview.cpp    # 流式 Markdown 控件实现（防抖/增量/全文渲染/颜色标签白名单）
+│   ├── include/md4c/             # md4c 头文件（md4c.h、md4c-html.h）
+│   └── lib/md4c/                 # md4c 平台库根目录（由 .pro 的 MD4C_PLATFORM 宏条件选择）
+│       ├── aarch64/              # ARM64 动态库（libmd4c.so.0.5.3、libmd4c-html.so.0.5.3 及符号链接）
+│       └── mingw32/              # MinGW32 预留目录（当前为空，待放 Windows 库）
 ├── doc/                          # 技术文档目录（随 Git 跟踪）
-│   └── AITestWindow_TECHNICAL_DOC.md   # 本文档，当前版本 v1.0，已随提交 35dbd59 入库
+│   ├── AITestWindow_TECHNICAL_DOC.md   # 本文档，当前版本 v1.1（待提交并打 tag）
+│   └── 流式Markdown渲染方案.md          # 本控件的需求与行为规格
 ├── build-AITestWindow-E2000Q-Release/  # 目标板交叉构建产物（Git 忽略）
 ├── build-AITestWindow-unknown-Debug/   # 主机调试构建产物（Git 忽略）
 └── .workbuddy/                   # 工作区记录/记忆（非程序运行依赖，Git 忽略）
@@ -69,19 +76,33 @@ void onAgentEvent(const QJsonObject &event);
 void onQueryEvent(const QJsonObject &event);
 ```
 
-- **部署方式**：使用 `/opt/arm64-qt-5.3.2/bin/qmake`（E2000Q arm64 kit）或 Qt Creator 交叉构建生成 `AITestWindow` 可执行文件，拷贝/烧录到目标板运行；后端需位于 `/opt/gsk-agentc/bin/gsk-agentc`、配置位于 `/opt/gsk-agentc/config/agent.conf`（可用 `--agent`、`--config` 或 `GSK_AGENTC_HOME` 覆盖）。具体烧录/打包流程待确认。
+```cpp
+// 文件：AITestWindow/streammarkdownview.h（公开接口）
+class StreamMarkdownView : public QTextBrowser {
+public:
+    void appendBytes(const QByteArray &data); // 追加 UTF-8 Markdown 字节，不解析
+    void finishStream();                      // 流结束：强制全文渲染
+    void abortStream();                       // 流中断：停防抖，保持当前显示
+    void setDebounceInterval(int ms);         // 默认 33 ms
+    void setMaxAccumulatedLength(int chars);  // 默认 200000 字符，0=不限
+    void clear();                             // 会话清空时重置缓冲/解码器/文档
+};
+```
+
+- **部署方式**：使用 `/opt/arm64-qt-5.3.2/bin/qmake`（E2000Q arm64 kit）或 Qt Creator 交叉构建生成 `AITestWindow` 可执行文件，拷贝/烧录到目标板运行；链接后的程序运行时依赖同目录的 `libmd4c-html.so.0`、`libmd4c.so.0`（构建脚本通过 `QMAKE_POST_LINK` 自动复制到构建输出目录，rpath 为 `$ORIGIN`），需与可执行文件一并部署。后端需位于 `/opt/gsk-agentc/bin/gsk-agentc`、配置位于 `/opt/gsk-agentc/config/agent.conf`（可用 `--agent`、`--config` 或 `GSK_AGENTC_HOME` 覆盖）。具体烧录/打包流程待确认。
 - **我已知的疑点/重点**：
   - Qt 不再调用 `start.sh`，而是直接启动 `gsk-agentc`，代理仅作为聊天子进程环境变量注入；`--list`/`--history` 显式清除代理。
   - 右侧为 `QStackedWidget`：默认显示 `Quick Questions` 预设列表，Think/工具面板默认隐藏，可通过 `Show Details` 切换。
   - 界面文字除两条中文预设问题外均为英文 ASCII；目标板中文字体显示效果待上板确认。
   - 全键盘可用：按钮/列表/输入框都支持回车触发，启动后焦点在输入框。
+  - `chat` 已由 `QPlainTextEdit` 改为提升的 `StreamMarkdownView`（`QTextBrowser` 子类），回答/历史用 md4c 流式渲染 Markdown；`think`/`toolDetails` 仍为纯文本；md4c 输出经标签白名单过滤，仅放行 `<font color="#RRGGBB">`、`<span style="color:#RRGGBB">` 等受限内联颜色标签及 Markdown 自身生成的标签，其余原始 HTML 转义显示、不生效。
   - 工作区当前未包含 `QT_INTEGRATION.md`、`start.sh`、`agent.conf`，接口契约依据此前提供的对接文档，配置与部署细节需确认。
 
 ---
 
 ## 程序概览
 
-本程序是开发板上的 Qt 窗口，通过 QProcess 直接驱动本地 gsk-agentc 后端：提供会话管理、流式回答/Think、工具调用、停止与历史回显；聊天进程按需注入 https_proxy，查询不联网。核心流程：Qt 经 stdin/stdout 以 JSON Lines 交互，待收到 session 后发送单行问题，解析 answer/think/工具事件并以纯文本拼接显示。
+开发板 Qt 窗口，用 QProcess 驱动本地 gsk-agentc 后端：会话管理、流式 Markdown 问答、Think/工具、停止与历史；聊天进程按需注入 https_proxy，查询不联网。经 stdin/stdout 以 JSONL 交互，收到 session 后发送问题，answer 由 StreamMarkdownView（md4c、33ms 防抖、受控颜色标签）流式渲染并定稿。
 
 ---
 
@@ -105,7 +126,7 @@ void onQueryEvent(const QJsonObject &event);
 
 ### 1.3 不适用/边界
 
-- 不替代正式客户端：无 Markdown 渲染、无多行编辑、无设置界面、无运行时配置代理地址的 UI。
+- 不替代正式客户端：仅 md4c GFM 基础 Markdown 子集，无代码语法高亮、无图片拉取、无多行编辑、无设置界面、无运行时配置代理地址的 UI。
 - 不管理后端数据库、配置内容或 API Key；Qt 只传递 `agent.conf` 路径。
 - 不提供 HTTP API、IPC 服务或跨机通信。
 - 不支持同一窗口内并行生成多个会话（单聊天进程串行模型）。
@@ -119,6 +140,9 @@ void onQueryEvent(const QJsonObject &event);
 ```mermaid
 flowchart LR
     User["用户键盘/鼠标"] --> UI["MainWindow<br/>mainwindow.cpp / mainwindow.ui"]
+    UI --> Chat["StreamMarkdownView<br/>QTextBrowser 子类"]
+    Chat --> MD["md4c（libmd4c-html）"]
+    MD -->|"HTML（标签白名单过滤）"| Chat
     UI -->|信号/槽| AgentProc["QProcess agent_<br/>常驻聊天进程"]
     UI -->|信号/槽| QueryProc["QProcess query_<br/>短命令 --list / --history"]
     AgentProc -->|stdin 单行 UTF-8 问题| Backend[gsk-agentc 本地 C 后端]
@@ -137,10 +161,10 @@ flowchart LR
   - `query_`：短生命周期查询进程，参数为 `--config <cfg> --jsonl --list` 或 `--history <id>`，退出后由 `finishQuery()` 汇总结果；15 秒超时强杀。
 - **三层 UI 数据区**：
   - 左：`sessions` 会话列表 + `newSession` / `refreshSessions`。
-  - 中：`chat` 对话/最终回答（纯文本）。
+  - 中：`chat` 对话/最终回答，类型为 `StreamMarkdownView`（继承 `QTextBrowser`）：累积 Markdown 文本、33ms 防抖、结构标记与颜色标签触发全文重建、纯文本增量走 `QTextCursor`、受控内联颜色渲染、结束 `finishStream()` 定稿。
   - 右：`QStackedWidget rightStack`，默认页 `presetGroup`（`presetList` 预设问题），另一页 `details`（`think` 与 `tools`/`toolDetails`），顶部 `toggleDetails` 按钮切换。
   - 底：`question` 单行输入、`send`、`stop`、`status`、`paths`。
-- **数据流**：`stdout` 按行缓冲 -> `consume()` -> `onAgentEvent()`/`onQueryEvent()` -> 更新文本/列表/工具表/状态；`stderr` 仅保留末尾 4096 字符用于异常诊断，不参与协议解析。
+- **数据流**：`stdout` 按行缓冲 -> `consume()` -> `onAgentEvent()`/`onQueryEvent()` -> 更新文本/列表/工具表/状态；chat 通过 `appendChatMarkdown()` 喂给 `StreamMarkdownView::appendBytes()`，`stderr` 仅保留末尾 4096 字符用于异常诊断，不参与协议解析。
 
 ### 2.3 启动时序图
 
@@ -194,17 +218,17 @@ sequenceDiagram
 
 1. 用户输入问题后按 `Enter`（`input_->returnPressed`）或焦点在 `send` 按钮按 `Enter`（`activateWithEnter` 触发 `click()`）-> `sendQuestion()`。
 2. 校验：`isBusy()`、`historyValid_`、`closing_`；问题 `trimmed()` 后非空；不含 `\n`/`\r`；UTF-8 字节数 ≤ 16000。
-3. 立即清空 `input_`，保存 `pendingInput_`，生成 `selectedTurn_ = "live_<seq>"`，轮次 `roundNumber_++`，置 `generating_ = true`、`roundOpen_ = true`，分别在 `chat_` 与 `think_` 追加本轮标题，状态改为 `Generating...`。
+3. 立即清空 `input_`，保存 `pendingInput_`，生成 `selectedTurn_ = "live_<seq>"`，轮次 `roundNumber_++`，置 `generating_ = true`、`roundOpen_ = true`，向 `chat_` 追加经过 Markdown 转义的用户轮次标题（`You: <转义问题>\n\nAnswer:\n\n`，避免问题被当成标题/加粗等 Markdown），向 `think_` 追加 `Turn N - <question>`，状态改为 `Generating...`。
 4. 若 `agent_` 已在运行（上一轮结束但进程保留），直接 `writeQuestion()` 写入 `问题 + '\n'`。
 5. 否则：清空 `agentBuffer_`/`stderrText_`，置 `awaitingSession_ = true`；组装参数 `--config <cfg> --jsonl --new`（或已有 `sessionId_` 时 `--session <id>`）；执行 `applyProxyEnvironment(agent_, true)`；`agent_->start(program_, args)`；启动 10s `startupTimer_`。
 6. 收到首个 `session` 事件后停止定时器，校验 `id` 非空且与当前 `sessionId_` 不冲突，保存 `sessionId_`，更新 `sessionLabel_`，调用 `writeQuestion()` 写入等待的问题并刷新控件状态。
 7. 流式事件依次经 `readAgent()` -> `consume()` -> `onAgentEvent()`：
-   - `answer`：纯文本追加到 `chat_`；
+   - `answer`：`appendChatMarkdown(text)` -> `chat_->appendBytes(text.toUtf8())`，由 `StreamMarkdownView` 防抖渲染；
    - `think`：纯文本追加到 `think_`；
    - `tool_call`：在工具表新增/更新一行（运行中）；
    - `tool_result`：按同一轮 `turn/id` 更新结果（已返回）；
-   - `done`：`finishRound()` 结束本轮，状态 `Answer complete`，触发一次后台 `refreshSessions()`；
-   - `error`：`finishRound(<text>)` 并在 `chat_` 尾部标注 `[Incomplete: <error>]`。
+   - `done`：`finishRound()` 追加换行后调用 `chat_->finishStream()` 强制全文渲染，状态 `Answer complete`，触发一次后台 `refreshSessions()`；
+   - `error`：`finishRound(<text>)` 在 `chat_` 尾部追加 `[Incomplete: <error>]` 并 `finishStream()`。
 
 ```mermaid
 sequenceDiagram
@@ -226,10 +250,11 @@ sequenceDiagram
     loop 流式输出
         B-->>A: think / answer / tool_call / tool_result
         A-->>MW: readAgent -> consume -> onAgentEvent
-        MW->>MW: append 纯文本 / showTool()
+        MW->>MW: appendChatMarkdown(answer) -> StreamMarkdownView.appendBytes
+        MW->>MW: append 纯文本 think / showTool()
     end
     B-->>A: {"type":"done"}
-    A-->>MW: finishRound() -> status Answer complete
+    A-->>MW: finishRound() -> chat_.finishStream() -> status Answer complete
     MW->>MW: 后台 refreshSessions()
 ```
 
@@ -250,10 +275,10 @@ sequenceDiagram
    - 非空 ID：`beginQuery(Query::History)` -> 启动 `query_`，参数 `--config <cfg> --jsonl --history <id>`，环境清空代理。
 7. 历史输出 `history_begin` -> 多条 `history_message` -> `history_end`：
    - 按 `turn_id` 分轮，`turn_status != "complete"` 标记未完成；
-   - `role=user`：`You: <content>` 与 `Turn N - <content>`；
-   - `role=assistant`：正文与 `reasoning_content`，`tool_calls` 逐条建工具行并标 `Not returned`；
+   - `role=user`：chat 追加 `You: <转义 content>\n\nAnswer:\n\n`，think 追加 `Turn N - <content>`；
+   - `role=assistant`：正文经 `appendChatMarkdown()` 流入 `StreamMarkdownView`，`reasoning_content` 追加到 `think_`，`tool_calls` 逐条建工具行并标 `Not returned`；
    - `role=tool`：按 `tool_call_id` 更新工具结果；
-   - `history_end` 时补轮次分隔及 `[Incomplete]` 标记；
+   - `history_end` 时补轮次分隔及 `[Incomplete]` 标记；查询结束时（`finishQuery()` 中 `kind == Query::History`）调用 `chat_->finishStream()` 定稿；
    - 仅当进程退出码 0 且收到 `history_end` 且缓冲区无残留半行时 `finishQuery()` 认为成功，置 `historyValid_ = true`。
 
 ```mermaid
@@ -286,7 +311,7 @@ sequenceDiagram
 
 ### 3.5 停止生成与关闭窗口
 
-- **停止**：`stopGeneration()` 若 `stopping_` 已为真直接返回；若 `agent_` 未运行则直接 `finishRound("Stopped")`；否则置 `stopping_ = true`、停止 `startupTimer_`、清空 `pendingInput_`、状态 `Stopping, saving partial output...`，执行 `agent_->terminate()`（SIGTERM），启动 5s `stopTimer_`；超时仍未退则 `kill()`。进程 `finished` 后在 `onAgentFinished()` 中识别为主动停止/关闭，以 `Stopped; answer incomplete` 结束本轮，状态提示 `Stopped; you can switch sessions or continue asking.`。
+- **停止**：`stopGeneration()` 若 `stopping_` 已为真直接返回；若 `agent_` 未运行则直接 `finishRound("Stopped")`；否则置 `stopping_ = true`、停止 `startupTimer_`、清空 `pendingInput_`、调用 `chat_->abortStream()` 停止 Markdown 防抖并保留当前显示、状态 `Stopping, saving partial output...`，执行 `agent_->terminate()`（SIGTERM），启动 5s `stopTimer_`；超时仍未退则 `kill()`。进程 `finished` 后在 `onAgentFinished()` 中识别为主动停止/关闭，以 `Stopped; answer incomplete` 结束本轮，状态提示 `Stopped; you can switch sessions or continue asking.`。
 - **关闭窗口**：`closeEvent()` 若两个进程均未运行则直接接受；否则置 `closing_ = true`、忽略本次关闭、`query_->terminate()`，若 `agent_` 正在运行则置 `stopping_ = true`、`agent_->terminate()` 并启动 `stopTimer_`；等进程 `finished` 后再次 `close()`，全部退出后接受关闭事件。析构函数有 1.5s terminate + 1s kill 的同步兜底。
 
 ```mermaid
@@ -356,17 +381,19 @@ flowchart TD
   - `finishQuery()`：校验退出码 0、`!queryFailed_`、`gotQueryEnd_`、`queryBuffer_.trimmed().isEmpty()`。
 - **注意事项**：一行 JSON 超过 16 MiB 或格式错误会直接失败；不以 `{` 开头但实际包含错误的文本会被静默跳过（兼容历史包装脚本遗留输出）；历史/列表若进程退出时仍有未换行的半截 JSON 会判定失败；`stderr` 只保留末尾 4096 字符用于报错展示。
 
-### 4.5 展示与工具调用模块（`append` / `showTool` / 历史展示）
+### 4.5 展示与工具调用模块（`append` / `appendChatMarkdown` / `showTool` / 历史展示）
 
-- **职责**：以纯文本安全地渲染回答/Think/历史/工具详情；维护工具调用表及按 `turn/id` 的关联。
+- **职责**：把回答/历史以流式 Markdown 交给 `StreamMarkdownView`；以纯文本安全地渲染 Think 与工具详情；维护工具调用表及按 `turn/id` 的关联。
 - **输入**：文本片段；`session`/`answer`/`think`/`tool_call`/`tool_result` 事件；`history_message` 事件；工具表选择变化。
-- **输出**：`chat_`、`think_`、`toolList_`、`toolDetails_` 的界面文本/行项目。
+- **输出**：`chat_`（Markdown 文档）、`think_`、`toolList_`、`toolDetails_` 的界面文本/行项目。
 - **关键逻辑**：
-  - `append(edit, text)`：判断滚动条是否接近底部；用 `QTextCursor` 移到文档末尾 `insertText(text)` 纯文本插入，保留模型换行；若原本在底部则跟随滚动。
+  - `appendChatMarkdown(markdown)`：`chat_->appendBytes(markdown.toUtf8())`，只喂数据不解析；进入/离开轮次由 `sendQuestion()` / `finishRound()` 追加 Markdown 文本并最终 `finishStream()` 定稿。
+  - 用户问题在送入 chat 前经 `escapeMarkdownInline()` 转义 Markdown 标点，由 `userTurnMarkdown()` 生成 `You: <转义问题>\n\nAnswer:\n\n`，保证用户文本按字面显示。
+  - `append(edit, text)`：用于 `think_`（以及保留给纯文本控件）：判断滚动条是否接近底部；用 `QTextCursor` 移到文档末尾 `insertText(text)` 纯文本插入，保留模型换行；若原本在底部则跟随滚动。
   - `showTool(turn, id, name, args, result, completed)`：以 `turn + "/" + id` 为 key（`QHash<QString, Tool>`）创建/更新 `QTreeWidgetItem`；状态列显示 `Running` / `Returned`；历史中 `assistant.tool_calls` 暂标 `Not returned`，之后 `role=tool` 用 `Returned` 更新。
   - `showSelectedTool()`：详情区显示 `Call ID`、格式化后的参数 JSON（`readableJson` 成功则缩进美化，否则原文本）和结果。
-  - 历史：按 `turn_id` 分轮递增 `roundNumber_`，`turn_status != complete` 时累计 `historyIncomplete_`，在轮次结束时追加 `[Incomplete]`；`You:`、`Answer:`、`Turn N -` 均用英文模板。
-- **注意事项**：模型输出不会当 HTML 解析，尖括号等字符原样显示；工具参数/结果仅展示原始/美化 JSON，不执行；`showTool` 每次更新都会 `setCurrentItem` 并刷新详情，工具数量大时详情跟随最后调用；不使用 Markdown 渲染。
+  - 历史：按 `turn_id` 分轮递增 `roundNumber_`，`turn_status != complete` 时累计 `historyIncomplete_`，在轮次结束时追加 `[Incomplete]`；`You:`、`Answer:`、`Turn N -` 均用英文模板；历史结束后在 `finishQuery()` 调用 `chat_->finishStream()`。
+- **注意事项**：Think/工具详情保持纯文本；chat 中模型 Markdown 经 md4c 转 HTML，输出再经白名单过滤（仅保留 Markdown 标准标签及受限颜色标签，其余原始 HTML 转义显示），不会执行脚本或注入任意 HTML；工具参数/结果仅展示原始/美化 JSON，不执行；`showTool` 每次更新都会 `setCurrentItem` 并刷新详情，工具数量大时详情跟随最后调用。
 
 ### 4.6 交互与可访问性模块（`eventFilter` / 高亮框）
 
@@ -386,6 +413,20 @@ flowchart TD
 - **输出**：对象树与初始属性；代码仅通过 `ui->objectName` 访问并补充动态属性/尺寸。
 - **关键逻辑**：窗口 1024×768、最小 850×560、全局字体 9pt；根布局 `rootLayout` 依次为顶部标题行（`sessionLabel` + `toggleDetails`）、主分割区 `split`（`leftPanel` / `chatGroup` / `rightStack`）、输入行 `inputRow`（`question`/`send`/`stop`）、`status`、`paths`；`presetList` 设 `wordWrap=true`、`resizeMode=QListView::Adjust`、`spacing=2`，预置两条中文问题。
 - **注意事项**：除两条预设中文外界面均为 ASCII 英文（规避此前目标机编码/字体问题）；`paths` 初始为空，由构造函数按代理宏填写；Think/工具面板不是删除而是位于 `rightStack` 第二页，默认不显示。
+
+### 4.8 流式 Markdown 渲染模块（`StreamMarkdownView`）
+
+- **职责**：实现 `doc/流式Markdown渲染方案.md` 的 `QTextBrowser` 子类，接收 UTF-8 Markdown 字节流并以低延迟、防抖方式增量渲染，流结束强制全文定稿；同时支持受控内联颜色标签，使模型输出可带前景色且不引入任意 HTML 注入。
+- **输入**：`appendBytes(QByteArray)`（任意分片 UTF-8 Markdown，含可选 `<font color="#RRGGBB">…</font>` 或 `<span style="color:#RRGGBB">…</span>` 颜色标签）；`finishStream()` / `abortStream()`；`setDebounceInterval(int)`、`setMaxAccumulatedLength(int)`、`clear()`；来自 `MainWindow` 的回答、历史、标记文本。
+- **输出**：`QTextBrowser` 文档内容（md4c 生成并经白名单过滤的 HTML，或纯文本增量）；文字前景色；自动滚动跟随状态。
+- **关键逻辑**：
+  - **字节缓冲**：`appendBytes()` 用 `QTextDecoder`（UTF-8，`QTextCodec::IgnoreHeader`）做有状态解码，正确处理跨块多字节字符；只追加到 `markdown_` 并重启单次 `QTimer`（默认 33ms），不做解析/布局；超过 `maxAccumulatedLength_`（默认 200000 字符，0 不限）按段落/行边界从头部截断并置 `forceFullRender_`。
+  - **防抖回调**：`onDebounceTimeout()` 在流已结束/已定稿时直接返回；计算 `delta = markdown_.mid(renderedSnapshot_.size())`；若 `forceFullRender_`、`pendingPartialTag_`、快照不再是前缀，或 `hasStructuralMarker(delta)` 命中行首 `#`、代码围栏（三反引号）、`-`/`*`/`+`/`>`、数字+`.`、`---`/`***`/`___`、`|---`/`| ---`，或 `delta` 含 `<`、当前有未闭合颜色标签、尾部存在未收完的颜色标签时，走 `renderFullMarkdown()`；否则 `appendPlainTextDelta(delta)`（`QTextCursor::beginEditBlock/setCharFormat/insertText/endEditBlock`，显式将前景色设为默认 `#1f2328`，避免上一个颜色标签的颜色泄漏到后续纯文本）。
+  - **全文渲染与颜色过滤**：`convertMarkdownToHtml()` 调 `md_html()`（解析 flags=`MD_DIALECT_GITHUB`，渲染 flags=`MD_HTML_FLAG_SKIP_UTF8_BOM`；开启原始 HTML 是为了让模型的内联颜色标签透传，随后立即做白名单过滤），输出经 `sanitizeRenderedHtml()` / `sanitizeHtmlTag()` 处理：仅保留 md4c 标准标签（`p`/`h1`-`h6`/`ul`/`ol`/`li`/`blockquote`/`pre`/`code`/`em`/`strong`/`del`/`a`/`table` 系列/`br`/`hr`/`input` 等）以及带合法颜色的 `<font color="#…">`、`<span style="color:#…">`；颜色仅接受 `#RGB` 或 `#RRGGBB`（统一规范化为小写 6 位），非法颜色标签被丢弃，其他 HTML 标签整体转义为文本，HTML 注释被剔除；过滤后的 HTML 交给 `setHtml()`，`document()->setDefaultStyleSheet()` 定义正文/标题/代码/引用/表格/链接样式与配色。
+  - **流式颜色适配**：颜色标签跨字节块到达（如先收 `<fo` 再收 `nt color="#e65100">`）时，`trailingPartialColorTagStart()` + `pendingPartialTag_` 暂不显示未收完的标签，标签收全后立即按颜色渲染；颜色标签未闭合期间每个防抖周期都全文重渲染，闭合后恢复纯文本增量并可恢复默认色；代码块中的 `<font ...>` 仍按字面代码显示，不解析为颜色。
+  - **流结束**：`finishStream()` 置结束/定稿标志、停表、强制 `renderFullMarkdown()`，重复调用幂等；`abortStream()` 停表并保持当前显示，不做最终渲染；`clear()` 清缓冲、快照、颜色待定标记并重建解码器与文档。
+  - **滚动跟随**：渲染前判断滚动条是否接近底部（阈值 8px）；位于底部才在更新后滚动到底；用户上翻时恢复原滚动位置，不打断阅读。
+- **注意事项**：依赖 `AITestWindow/include/md4c` 与 `AITestWindow/lib/md4c/<platform>`（当前 ARM64 库在 `lib/md4c/aarch64`，`lib/md4c/mingw32` 为空目录）；`AITestWindow.pro` 已加 `INCLUDEPATH`、按 `MD4C_PLATFORM` 宏变量选择平台目录的 `LIBS`、`rpath $ORIGIN`，`QMAKE_POST_LINK` 会把两份 `.so.0` 复制到构建输出目录；`StreamMarkdownView` 设计为整个会话累积一个 Markdown 缓冲区，下一轮 `appendBytes()` 会自动重开一个 stream；颜色渲染依赖模型按提示词输出 `<font color="#RRGGBB">…</font>`（或控件兼容的 `<span style="color:#RRGGBB">…</span>`）；建议在后端系统提示词中固定唯一颜色格式并约定语义色（如错误/报警 `#d32f2f`、警告 `#e65100`、正常 `#2e7d32`、提示 `#1565c0`），仅支持前景色、只接受十六进制 RGB 颜色，未做语法高亮、图片拉取、公式/图表等扩展；颜色标签未闭合期间会持续触发全文重渲染，长段颜色文本的板上性能待上板确认；板端 Qt 5.3.2 无 `setMarkdown()`，一律走 md4c。
 
 ---
 
@@ -422,6 +463,20 @@ QHash<QString, Tool> tools_;   // key = "<turn>/<tool_call_id>"
 | `roundNumber_` / `liveSequence_` | `int` | 展示用轮次号 / 实时轮次唯一序号 |
 | `queryKind_` | `Query` | 当前查询类型，防止并发 query 重入 |
 
+`StreamMarkdownView` 内部状态（`streammarkdownview.h`）：
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `markdown_` | `QString` | 累积的已解码 Markdown 原文 |
+| `renderedSnapshot_` | `QString` | 上次已渲染内容快照，用于计算增量 delta 与前缀校验 |
+| `decoder_` | `QTextDecoder *` | UTF-8 流式解码器，保留未完成多字节序列；`clear()` 时重建 |
+| `debounceTimer_` | `QTimer *` | 单次触发防抖定时器，默认 33ms |
+| `maxAccumulatedLength_` | `int` | 累积上限（字符），默认 200000，0 不限 |
+| `streamFinished_` | `bool` | 流已结束/中断标志；为真时不触发防抖渲染 |
+| `streamFinalized_` | `bool` | 已通过 `finishStream()` 定稿；保证重复 `finishStream()` 幂等 |
+| `forceFullRender_` | `bool` | 截断/上限变更后要求下一次渲染走全文重建 |
+| `pendingPartialTag_` | `bool` | 上次全文渲染时曾隐藏尾部未收完的颜色标签，下一周期强制全文重建以补显/继续等待 |
+
 ### 5.2 定时器与阈值
 
 | 名称 / 常量 | 值 | 作用 |
@@ -434,6 +489,9 @@ QHash<QString, Tool> tools_;   // key = "<turn>/<tool_call_id>"
 | 问题长度 | 16000 UTF-8 字节 | 单行问题校验上限 |
 | 窗口尺寸 | 1024×768（最小 850×560） | `.ui` 设定 |
 | 全局字号 | 9pt | `.ui` 根字体，`paths` 样式同为 9pt |
+| `StreamMarkdownView` 防抖间隔 | 33 ms | `QTimer` 单次触发，`setDebounceInterval()` 可调 |
+| Markdown 累积上限 | 200000 字符 | `maxAccumulatedLength_` 默认，超出从头部按段落/行边界截断；`setMaxAccumulatedLength(0)` 不限 |
+| 滚动跟随阈值 | 8 px | 距底部 ≤8px 视为在底部，自动跟随 |
 
 ### 5.3 界面控件对象名
 
@@ -443,7 +501,7 @@ QHash<QString, Tool> tools_;   // key = "<turn>/<tool_call_id>"
 | 顶部 | `toggleDetails` | `QPushButton`（checkable） | 切换右侧预设列表 / Think+工具面板 |
 | 左 | `newSession` / `refreshSessions` | `QPushButton` | 新建对话 / 刷新列表 |
 | 左 | `sessions` | `QListWidget` | 会话列表，`Qt::UserRole` 存会话 ID |
-| 中 | `chat` | `QPlainTextEdit`（只读） | 纯文本对话/回答 |
+| 中 | `chat` | `StreamMarkdownView`（继承 `QTextBrowser`，只读，`.ui` 中提升自 `QTextBrowser`） | 流式 Markdown 对话/回答；Think/工具详情仍为 `QPlainTextEdit` |
 | 右 | `rightStack` | `QStackedWidget` | 右侧页面容器 |
 | 右页 1 | `presetGroup` / `presetList` | `QGroupBox` / `QListWidget` | 预设问题列表（默认页） |
 | 右页 2 | `details` | `QSplitter`（垂直） | Think + 工具调用面板 |
@@ -462,12 +520,12 @@ QHash<QString, Tool> tools_;   // key = "<turn>/<tool_call_id>"
 | 后端 -> Qt（聊天） | `think` | `text` | 纯文本追加 `think_` |
 | 后端 -> Qt（聊天） | `tool_call` | `id`, `name`, `args` | 以 `selectedTurn_/id` 建/更新工具行，状态 Running |
 | 后端 -> Qt（聊天） | `tool_result` | `id`, `name`, `text` | 关联同 key，写入结果，状态 Returned |
-| 后端 -> Qt（聊天） | `answer` | `text` | 纯文本追加 `chat_` |
+| 后端 -> Qt（聊天） | `answer` | `text` | `appendChatMarkdown(text)` -> `chat_->appendBytes()`，流式 Markdown 渲染 |
 | 后端 -> Qt（聊天） | `done` | 无 | `finishRound()` 结束本轮 |
 | 后端 -> Qt（聊天） | `error` | `text` | `finishRound(text)` 并标记 Incomplete |
 | 后端 -> Qt（查询） | `sessions` | `list[{id,title,updated_at}]` | 填充左侧列表；`updated_at` 当前未使用 |
 | 后端 -> Qt（查询） | `history_begin` | `session_id`, `title` | 校验 session_id，更新标题 |
-| 后端 -> Qt（查询） | `history_message` | `session_id`, `message_id`, `role`, `content`, `reasoning_content`, `tool_call_id`, `turn_id`, `turn_status`, `created_at`, `tool_calls` | 组装历史：user/assistant/tool 三类消息 |
+| 后端 -> Qt（查询） | `history_message` | `session_id`, `message_id`, `role`, `content`, `reasoning_content`, `tool_call_id`, `turn_id`, `turn_status`, `created_at`, `tool_calls` | 组装历史：user/assistant/tool 三类消息；assistant `content` 经 `appendChatMarkdown` 渲染 Markdown |
 | 后端 -> Qt（查询） | `history_end` | `session_id`, `message_count` | 结束轮次并置 `gotQueryEnd_` |
 | 后端 -> Qt（查询/聊天） | `error` | `text` | 查询置 `queryFailed_`；聊天 `finishRound(text)` |
 | Qt -> 后端（聊天 stdin） | （无 JSON 包装） | 单行 UTF-8 问题 + `\n` | `writeQuestion()` 写入 |
@@ -485,6 +543,9 @@ QHash<QString, Tool> tools_;   // key = "<turn>/<tool_call_id>"
 | CLI | `--config <file>` | `<prefix>/config/agent.conf` | 后端配置文件路径（Qt 只传路径） |
 | CLI | `--help` | — | 打印帮助并退出 |
 | 后端配置 | `agent.conf` | 文件路径默认 `/opt/gsk-agentc/config/agent.conf` | 内容由 `gsk-agentc` 解析；Qt 不读取、不导出、不展示其内容。具体字段清单与当前值待确认（当前工作区未包含该文件） |
+| 运行时 API | `StreamMarkdownView::setDebounceInterval(int)` | 33 ms | Markdown 渲染防抖间隔，可在代码中调整 |
+| 运行时 API | `StreamMarkdownView::setMaxAccumulatedLength(int)` | 200000 字符 | Markdown 累积上限；0 表示不限制（不建议弱内存板长期关闭） |
+| 编译链接 | md4c 库 | `AITestWindow/lib/md4c/aarch64/libmd4c-html.so.0.5.3`、`libmd4c.so.0.5.3`；`AITestWindow/lib/md4c/mingw32/`（当前为空） | `.pro` 通过 `MD4C_PLATFORM` 宏变量选择平台子目录（aarch64 → `-L.../aarch64`；MinGW32 → `-L.../mingw32`，可用 `qmake MD4C_PLATFORM=...` 覆盖），再链接 `-lmd4c-html -lmd4c`；头文件 `AITestWindow/include/md4c` |
 
 预设问题（定义于 `mainwindow.ui` 的 `presetList`）：
 
@@ -529,12 +590,13 @@ QHash<QString, Tool> tools_;   // key = "<turn>/<tool_call_id>"
 
 | 依赖 | 用途 | 说明 |
 | --- | --- | --- |
-| Qt Core / Gui / Widgets | 窗口、控件、事件循环、`QProcess`、JSON、定时器 | 目标板 Qt 5.3.2；工程 `QT += core gui` + `greaterThan(QT_MAJOR_VERSION,4): QT += widgets` |
+| Qt Core / Gui / Widgets | 窗口、控件、事件循环、`QProcess`、JSON、定时器 | 目标板 Qt 5.3.2；工程 `QT += core gui widgets` |
 | C++ 编译器（moc/uic） | qmake 构建 | 目标板交叉工具链 `aarch64-linux-gnu-g++`；Qt 5.3.2 适配见第 7/8 节 |
 | `gsk-agentc` 可执行文件 | 本地后端 | 由外部部署提供；Qt 不打包、不修改 |
 | `agent.conf` | 后端配置 | 含模型、知识库、数据库、API Key 等（具体内容后端管理，待确认） |
 | 主机 CONNECT 代理 | 开发板出网访问模型 API | 默认 `192.168.1.69:18080`（按需修改宏）；示例见 `temp_connect_proxy.py`（不在当前工作区） |
-| 目标板字体/编码环境 | 显示中文预设 | 其余 UI 英文 ASCII；中文显示依赖板端字体，待确认 |
+| md4c 0.5.3（`md4c` + `md4c-html`） | 将 Markdown 转为受限 HTML 供 `StreamMarkdownView` 渲染 | 源码/头文件在 `AITestWindow/include/md4c`，平台共享库在 `AITestWindow/lib/md4c/aarch64`（ARM64；`mingw32` 预留为空）；解析 flags=`MD_DIALECT_GITHUB`（开启原始 HTML 以透传颜色标签，输出再由 `sanitizeRenderedHtml()` 按标签白名单过滤），渲染 flags=`MD_HTML_FLAG_SKIP_UTF8_BOM`；运行时需部署 `libmd4c-html.so.0`、`libmd4c.so.0` |
+| 目标板字体/编码环境 | 显示中文预设与中文回答 | 其余 UI 英文 ASCII；中文显示依赖板端字体（Markdown 中文同理），待确认 |
 
 无 HTTP API、无消息队列、无 WebSocket、无本地服务端口；Qt 不直接访问 SQLite 或外网。
 
@@ -547,6 +609,7 @@ QHash<QString, Tool> tools_;   // key = "<turn>/<tool_call_id>"
 - **目标板**：E2000Q（arm64）嵌入式 Linux；Qt 5.3.2，GCC 4.8.1（此前构建环境）。
 - **运行界面**：1024×768 屏适配（最小 850×560），全局 9pt；SVG/高 DPI 未特殊处理。
 - **后端位置**：`/opt/gsk-agentc/bin/gsk-agentc`、`/opt/gsk-agentc/config/agent.conf`（默认；或通过 `--agent`/`--config`/`GSK_AGENTC_HOME` 修改）。
+- **md4c 运行库**：`libmd4c-html.so.0`、`libmd4c.so.0` 需与 `AITestWindow` 可执行文件同目录（rpath 为 `$ORIGIN`，并使用 `--disable-new-dtags` 生成 DT_RPATH 以覆盖传递依赖），或安装到目标板动态链接器搜索路径。构建时由 `QMAKE_POST_LINK` 自动复制到构建输出目录。
 - **网络**：开发板通常不能直连公网；聊天进程通过 `https_proxy` 走主机侧代理；列表/历史不需要联网。
 
 ### 7.2 构建方式
@@ -568,6 +631,8 @@ make -j4
 ```
 
 - Qt Creator 中已有 `AITestWindow.pro.user`（E2000Q kit）并存在 `build-AITestWindow-E2000Q-Release/`、`build-AITestWindow-unknown-Debug/` 构建目录；建议在 Qt Creator 修改代码后执行 qmake + 清理旧对象再构建，避免旧 `moc_testwindow.*` 或旧 Makefile 残留影响。
+- `.pro` 通过 `MD4C_PLATFORM` 宏变量选择 `AITestWindow/lib/md4c/<platform>`：`win32-g++` 默认 `mingw32`，aarch64 交叉编译器（`QMAKE_CXX` 含 `aarch64`）默认 `aarch64`，也可命令行 `qmake MD4C_PLATFORM=aarch64|mingw32` 覆盖；`unix` 下设置 `-Wl,--disable-new-dtags,-rpath,'$ORIGIN'` 并自动复制 `libmd4c.so.0`、`libmd4c-html.so.0` 到构建目录，因此目标构建产物 `AITestWindow` 必须与这两个 `.so.0` 一起部署。`mingw32/` 当前为空，待补充 Windows 版 md4c 导入库/动态库并补充对应复制规则。
+- 主机 x86 Qt 5.15 验证时不能直接链接 ARM64 `.so`：本次验证在临时目录用 md4c 0.5.3 源码编译了 x86_64 版本库替换链接（未写入仓库）；仓库内提供的主机可运行 md4c 库归属待确认。
 - `.pro` 中 `target.path` 为 `/opt/$${TARGET}/bin`（即 `/opt/AITestWindow/bin`），`INSTALLS += target` 仅在使用 `make install` 时生效；当前实际烧录/拷贝方式待确认。
 
 ### 7.3 运行与配置
@@ -583,6 +648,7 @@ make -j4
 GSK_AGENTC_HOME=/opt/gsk-agentc ./AITestWindow
 ```
 
+- 在目标板运行前确认 `AITestWindow` 同目录存在 `libmd4c-html.so.0`、`libmd4c.so.0`；否则会因找不到共享库无法启动（可用 `readelf -d AITestWindow | grep -E "RPATH|NEEDED.*md4c"` 检查）。
 - 代理由编译宏决定，不依赖父 shell 的代理变量（Qt 会清掉父环境中的所有代理变量后再按宏注入聊天进程）。若目标机改为直连，需使用 `GSK_AGENTC_USE_PROXY=0` 重新构建，或修改 `mainwindow.cpp` 顶部宏后重建。
 - 后端子进程的 `https_proxy` 仅聊天进程可见；`--list`/`--history` 无代理。
 - 代理 URL 改变时修改 `GSK_AGENTC_PROXY_URL` 或构建时 `DEFINES+=GSK_AGENTC_PROXY_URL='"http://host:port"'`（注意 shell 引号转义）。
@@ -607,7 +673,7 @@ printf '报警号000是什么意思？\n' | /opt/gsk-agentc/bin/gsk-agentc --con
 
 ### 8.1 性能
 
-- `append()` 每次将光标移到文档末尾并用 `QTextCursor::insertText()` 插入片段，未做批量合并；流式片段极多或历史极长时可能产生重排开销（板上未基准测试，待确认）。
+- `StreamMarkdownView` 将高频字节流用 33ms 单次定时器合并渲染：`appendBytes()` 只做有状态 UTF-8 解码与追加，不解析/不布局；全文解析（md4c + `setHtml`）每个防抖周期最多一次，仅在结构标记变化、出现颜色标签/未闭合颜色标签/未收完颜色标签、截断、流结束时发生；纯文本增量用 `QTextCursor` 的 `beginEditBlock/setCharFormat/insertText/endEditBlock` 合并为一次编辑。有颜色标签的回答在标签未闭合期间每个防抖周期都会全文重渲染，长段彩色文本会增加 CPU 开销，板上实际性能未基准测试，待确认。`think_` 仍沿用逐片段 `append()` 纯文本插入。长流式输出受 200000 字符上限保护，超出从头部按段落/行边界截断；板上实际性能未基准测试，待确认。
 - `consume()` 每次读取全部 `stdout` 后按 `\n` 循环截行；单行限制 16 MiB；`stderr` 只保留末尾 4096 字符，避免内存增长。
 - 工具详情 JSON 仅在选中/更新时格式化；历史一次性全量回显，无分页/虚拟化，长历史性能待确认。
 - 定时器：启动会话等待 10s、停止等待 5s、查询 15s；UI 响应基于事件驱动，`--list` 后台查询不阻塞聊天。
@@ -615,7 +681,7 @@ printf '报警号000是什么意思？\n' | /opt/gsk-agentc/bin/gsk-agentc --con
 ### 8.2 安全
 
 - Qt 不读取、保存或展示 `agent.conf` 内容，不接触 API Key；只传配置路径给同机后端。
-- 模型输出全部按纯文本渲染，不解析 HTML，不会执行脚本/标签。
+- chat 中模型输出只作为 Markdown 文本交给 md4c；解析开启原始 HTML 以支持受控颜色标签，但 md4c 输出立即经 `sanitizeRenderedHtml()`/`sanitizeHtmlTag()` 白名单过滤：仅保留 Markdown 标准标签及 `<font color="#RGB|#RRGGBB">`、`<span style="color:#RGB|#RRGGBB">`，非法颜色被丢弃，其他标签（`<script>`、`<style>`、`<img>` 等）全部转义为普通文本，HTML 注释剔除；过滤后的 HTML 仅由 Qt 富文本引擎渲染，`StreamMarkdownView` 设置 `setOpenLinks(false)`、`setOpenExternalLinks(false)`，链接不触发导航/外部打开；Think/工具详情仍为纯文本。
 - 本机通过 `QProcess` 参数数组启动，无 shell 拼接，降低命令注入风险。
 - 代理仅影响聊天子进程环境变量；清空父进程遗留代理变量，避免查询进程意外出网或直连模式被环境污染。
 - 注意：`agent.conf` 与后端二进制/数据库的权限由目标系统管理；若开发板被非信任用户访问，需另行加固（待确认）。
@@ -633,12 +699,13 @@ printf '报警号000是什么意思？\n' | /opt/gsk-agentc/bin/gsk-agentc --con
 - 针对 Qt 5.3.2 适配：不使用 `QOverload`，信号连接用 `static_cast` 消除重载；使用 `QProcess::error` 而非 `errorOccurred`；`qgetenv` 替代 `qEnvironmentVariable`；`QTimer::singleShot(0, this, SLOT(refreshSessions()))` 而非成员函数指针；`QCommandLineOption` 显式构造。
 - 工程 `CONFIG += c++11`；`main.cpp` 设置 UTF-8 locale codec；早期目标机曾出现 `QIconvCodec::convertToUnicode ... iconv_open failed` 且中文不显示，因此除两条预设外界面均为英文 ASCII，中文预设的实际显示需上板确认。
 - 当前 `.ui` 根字体 9pt 通过继承应用到全部界面控件（`paths` 样式表也设为 9pt）。
+- 目标板 Qt 5.3.2 无 `QTextDocument::setMarkdown()`，流式 Markdown 走 `md4c` → HTML → 标签白名单过滤 → `QTextBrowser::setHtml()`；代码只使用 Qt 5.3 已有的 `QTextCodec`/`QTextDecoder`、`QTextBrowser`、`QTextCursor`、`QTextCharFormat` 等 API；内联颜色使用 `QTextDocument` 支持的传统 `<font color>` 及有限 `<span style>` 子集。
 
 ### 8.5 已知限制
 
 1. 单行提问，最大 16000 UTF-8 字节，禁止 `\n`/`\r`；无多行编辑与附件。
 2. 预设问题硬编码在 `.ui` 中（2 条），修改需编辑 `.ui` 重新构建，无配置化/持久化。
-3. 不渲染 Markdown/代码高亮，全部纯文本。
+3. chat 仅用 md4c 渲染 GFM 基础 Markdown（标题/列表/引用/代码块/表格/删除线等）并支持受控内联前景色；无代码语法高亮、无远程图片加载、无数学公式/图表，不接受任意 HTML 渲染；流式过程中结构标记与行内格式主要在结构变化或 `finishStream()` 后体现，颜色标签在闭合前后按 4.8 节规则即时渲染。
 4. 无运行时设置界面：代理地址/开关是编译宏，切换直连需重新编译。
 5. 历史读取严格校验：进程非 0 退出、缺少 `history_end` 或有未换行残留都会判定失败并禁用输入/发送，只能切换或新建恢复。
 6. `consume()` 对以 `{` 开头但非法 JSON 的行直接判失败；非 `{` 行静默忽略。
@@ -646,6 +713,9 @@ printf '报警号000是什么意思？\n' | /opt/gsk-agentc/bin/gsk-agentc --con
 8. 当前工作区无自动化测试脚本/测试工程；已有验证多为临时离屏驱动测试（未纳入仓库）。
 9. `build-AITestWindow-E2000Q-Release/` 存在之前移植遗留的 `moc_testwindow.cpp/.o` 等旧文件，建议清理后重建。
 10. 界面为固定 1024×768 设计，未做 DPI/分辨率自适应（除 Qt 布局拉伸）；最小 850×560。
+11. `StreamMarkdownView` 默认累积上限 200000 字符，超长会话会从头部截断，旧内容不再显示/无法向上滚动查看；历史/工具列表仍一次性加载，长历史性能待确认。
+12. 链接仅显示样式不可点击跳转（`setOpenLinks(false)`），图片/Markdown 引用资源不加载。
+13. 颜色仅支持文字前景色，且只接受 `#RGB`/`#RRGGBB` 十六进制颜色（`rgb()`、命名颜色不支持）；颜色标签依赖模型按提示词输出 `<font color="#RRGGBB">`，若模型输出其他 HTML 颜色写法会被过滤/转义；未收完的颜色标签在流式期间暂不显示，颜色标签未闭合期间每个防抖周期会全文重渲染，长段彩色的板上帧率/CPU 占用待确认。
 
 ---
 
@@ -655,15 +725,21 @@ printf '报警号000是什么意思？\n' | /opt/gsk-agentc/bin/gsk-agentc --con
 
 ```text
 AITestWindow/
-├── AITestWindow.pro          # qmake 工程：QT=core gui widgets，C++11，SOURCES/HEADERS/FORMS
+├── AITestWindow.pro          # qmake 工程：QT=core gui widgets，C++11，SOURCES/HEADERS/FORMS，md4c 按平台选择链接/rpath
 ├── AITestWindow.pro.user     # Qt Creator 本机配置（E2000Q kit），当前随仓库跟踪
 ├── main.cpp                  # 应用入口、UTF-8 codec、CLI 解析
 ├── mainwindow.h              # MainWindow 声明、结构体、状态字段
-├── mainwindow.cpp            # 全部运行逻辑（进程/状态机/协议/键盘/高亮）
-└── mainwindow.ui             # 全部界面控件与布局
+├── mainwindow.cpp            # 运行逻辑（进程/状态机/协议/键盘/高亮/Markdown 喂流）
+├── mainwindow.ui             # 全部界面控件与布局（chat 提升为 StreamMarkdownView）
+├── streammarkdownview.h      # 流式 Markdown 控件声明
+├── streammarkdownview.cpp    # 流式 Markdown 控件实现（md4c + 防抖 + 增量/全文渲染 + 颜色标签白名单）
+├── include/md4c/             # md4c 头文件（md4c.h、md4c-html.h）
+└── lib/md4c/                 # md4c 平台库根目录（由 MD4C_PLATFORM 宏条件选择）
+    ├── aarch64/              # ARM64 共享库（libmd4c*.so.0.5.3 及符号链接）
+    └── mingw32/              # MinGW32 预留目录（当前为空）
 
 doc/                                # 技术文档目录（随 Git 跟踪）
-└── AITestWindow_TECHNICAL_DOC.md   # 本文档（v1.0 基线），后续版本迭代见第 10 章
+└── AITestWindow_TECHNICAL_DOC.md   # 本文档（当前 v1.1），后续版本迭代见第 10 章
 .gitignore                          # 忽略 .workbuddy 与两个构建目录
 build-AITestWindow-E2000Q-Release/  # 目标板 arm64 Release 构建输出（Git 忽略）
 build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
@@ -676,12 +752,12 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
 2. **界面文案保持 ASCII 英文**：除 `presetList` 两条中文预设外，状态、按钮、错误信息、工具状态均为英文，降低目标板中文编码/字体依赖；新增文案默认英文。
 3. **后端直连启动**：不调用 `start.sh`；统一 `--config <cfg> --jsonl <cmd>`；代理只通过子进程环境变量注入，且仅聊天进程；每次启动重建环境、清理代理变量。
 4. **协议按行缓冲**：`consume()` 负责行切分、跳过空行/杂散文本、JSON object 校验与 `type` 检查；不要在别处直接 `readAllStandardOutput()` 拼 JSON。
-5. **纯文本渲染**：模型/历史文本统一 `append()` -> `QTextCursor::insertText()`，禁止 `setHtml`。
+5. **Markdown 渲染与纯文本边界**：chat 回答/历史统一经 `appendChatMarkdown()` -> `StreamMarkdownView::appendBytes()` 喂入，由控件用 md4c（`MD_DIALECT_GITHUB`）转 HTML 后经标签白名单过滤再 `setHtml()`；仅放行 Markdown 标准标签及 `<font color="#RRGGBB">`、`<span style="color:#RRGGBB">` 内联前景色，其余原始 HTML 一律转义，流结束必须 `finishStream()`；用户问题用 `escapeMarkdownInline()` 转义后再拼入 `You:` 模板；Think/工具详情继续用 `append()` 纯文本，不允许把模型输出直接 `setHtml()`。新增 Markdown 行为改动需同步 `doc/流式Markdown渲染方案.md` 与本文件 4.8 节。
 6. **工具调用关联键**：实时轮次 `live_<seq>`、历史轮次 `turn_id`，统一使用 `turn + "/" + id` 的 `QHash` key；历史 `assistant.tool_calls` 先标 `Not returned`，`role=tool` 更新 `Returned`。
 7. **状态集中管理**：所有控件启用状态经 `updateControls()`；权限判断先看 `isBusy()`；后台列表刷新不纳入 busy。
 8. **Qt 5.3.2 兼容写法**：信号连接用 `static_cast`，避免 Qt 5.4/5.6/5.7/5.10 新 API；新增代码需用 `/opt/arm64-qt-5.3.2/bin/qmake` 交叉验证。
 9. **无鼠标可操作**：按钮/列表通过全局 `eventFilter` 支持回车；输入框用 `returnPressed`；启动聚焦 `question`；任何交互修改后需验证 Enter 路径及焦点不误触。
-10. **Git 版本管理与忽略规则**：仓库根目录已初始化 Git 并关联远端 `origin`（`https://github.com/Vitalemontea/CNC_AI_QT_TestWindow.git`），分支 `main` 跟踪 `origin/main`；当前跟踪 `.gitignore`、`AITestWindow/` 下 6 个工程文件与 `doc/AITestWindow_TECHNICAL_DOC.md`；`.gitignore` 忽略 `.workbuddy`、`build-AITestWindow-E2000Q-Release`、`build-AITestWindow-unknown-Debug`。修改前先查看 `git status`/`git diff`，文档变更按第 10 章迭代契约登记版本。
+10. **Git 版本管理与忽略规则**：仓库根目录已初始化 Git 并关联远端 `origin`（`https://github.com/Vitalemontea/CNC_AI_QT_TestWindow.git`），分支 `main` 跟踪 `origin/main`；当前 HEAD 为 `ba03881`（`doc fix`），tag `doc-v1.0` 指向 `35dbd59`；已跟踪 `.gitignore`、`AITestWindow/` 原有 6 个工程文件与 `doc/AITestWindow_TECHNICAL_DOC.md`；v1.1 新增的 `streammarkdownview.h/.cpp`、`include/md4c/`、`lib/md4c/`、`doc/流式Markdown渲染方案.md` 与本文档修改待提交并打 tag `doc-v1.1`；`.gitignore` 忽略 `.workbuddy`、`build-AITestWindow-E2000Q-Release`、`build-AITestWindow-unknown-Debug`。修改前先查看 `git status`/`git diff`，文档变更按第 10 章迭代契约登记版本。
 11. **构建清理**：切换宏（如 `GSK_AGENTC_USE_PROXY`）后必须重新执行 qmake 并清理对象，避免旧定义/旧 `ui_mainwindow.h`/旧 moc 残留。
 
 ---
@@ -706,7 +782,7 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
 | 版本 | 日期 | 状态 | 对应代码基线 | 变更摘要 | 修订 |
 | --- | --- | --- | --- | --- | --- |
 | v1.0 | 2026-12-30 | 基线（Baseline） | `main` / `origin/main` 提交 `35dbd59`，tag `doc-v1.0` 指向同一提交 | 首版：程序信息、概览、9 章正文（定位/架构/流程/模块/数据配置/接口/部署/非功能/目录约定）、待确认问题清单；文档位于 `doc/` 并随 Git 跟踪，仓库已推送 `origin`；`.gitignore` 忽略 `.workbuddy` 与两个 `build-*`；tag `doc-v1.0` 已对齐基线提交 `35dbd59` | 待确认 |
-| v1.1（预留） | 待定 | 待发布 | — | 后续功能/界面/配置类迭代在此登记（发布时替换本行占位） | — |
+| v1.1 | 2026-12-31 | 修订完成（待提交并打 tag `doc-v1.1`） | 基于 `ba03881`（`doc fix`，父提交 `35dbd59` 为 tag `doc-v1.0`）的工作区修改 | 新增 `StreamMarkdownView`（`QTextBrowser` 子类 + md4c 0.5.3，33ms 防抖、UTF-8 流式解码、结构标记全文重建/纯文本增量、`finishStream` 定稿、`abortStream` 中断、200000 字符上限、滚动跟随）；新增受控内联颜色渲染：`<font color="#RRGGBB">` / `<span style="color:#RRGGBB">` 白名单、其余 HTML 转义、流式拆分标签隐藏与未闭合颜色全文重渲染、关闭后恢复默认前景色；`chat` 由 `QPlainTextEdit` 提升为该类，回答/历史流式 Markdown 渲染，用户问题转义；`.pro` 增加 md4c 头文件/动态库链接、`$ORIGIN` rpath 与 post-link 库拷贝；更新模块/配置/依赖/部署/性能/安全/兼容/限制/目录约定章节，新增待确认问题 15 | 待确认 |
 | v2.0（预留） | 待定 | 待发布 | — | 架构/协议/部署形态级变更预留（发布时替换本行占位） | — |
 
 ### 10.3 迭代契约（强制约定）
@@ -750,11 +826,16 @@ build-AITestWindow-unknown-Debug/   # 主机 Debug 构建输出（Git 忽略）
 10. **多实例/并发会话**：同一台板同时打开多个 `AITestWindow` 或命令行手动 `start.sh` 时的后端锁与数据一致性行为未验证，待确认。
 11. **自动化测试**：当前仓库没有测试工程/CI/部署脚本；是否需要补充离屏 QtTest 或脚本化回归测试，待确认。
 12. **窗口行为细节**：后台 `--list` 刷新期间仍允许发送/新建（`isBusy()` 不包含 Sessions 查询）；点击 New Chat 在列表查询进行中也可执行。该行为是否符合最终交互要求待确认。
+13. **md4c 运行库部署**：构建产物 `AITestWindow` 运行时依赖与可执行同目录的 `libmd4c-html.so.0`、`libmd4c.so.0`（rpath `$ORIGIN`）；ARM64 库已归档在 `lib/md4c/aarch64/`，`lib/md4c/mingw32/` 为空待补充 Windows 库；目标板实际烧录方式是否会把这两份库一并拷贝到同一目录，还是放入系统库路径，待确认；主机 x86 可运行 md4c 库是否纳入仓库也待确认。
+14. **Markdown 体验细节**：目标板 Qt 5.3.2 上 md4c 生成的表格/代码块/标题样式、中文字体显示、长会话 200000 字符截断后的可接受性，以及是否需要启用代码高亮/可点击链接，待上板确认。
+15. **模型颜色输出约定**：颜色渲染依赖模型按系统提示词输出 `<font color="#RRGGBB">…</font>`（控件同时兼容 `<span style="color:#RRGGBB">…</span>`）；`agent.conf` 中系统提示词的具体配置位置、后端是否会过滤/改写这些标签、以及目标板上颜色显示与长段彩色文本的流式性能，待确认。
 
 ---
 
 ### 附：文档依据
 
-- 当前源码：`AITestWindow/main.cpp`、`mainwindow.h`、`mainwindow.cpp`、`mainwindow.ui`、`AITestWindow.pro`、`AITestWindow.pro.user`。
+- 当前源码：`AITestWindow/main.cpp`、`mainwindow.h`、`mainwindow.cpp`、`mainwindow.ui`、`streammarkdownview.h`、`streammarkdownview.cpp`、`AITestWindow.pro`、`AITestWindow.pro.user`、`include/md4c/*`、`lib/md4c/aarch64/*`、`lib/md4c/mingw32/`（空）。
+- Markdown 需求规格：`doc/流式Markdown渲染方案.md`（本控件行为/性能/验收依据）。
 - 构建与交互验证记录：`.workbuddy/memory/2026-12-24.md`（含键盘/回车、预设列表、代理环境、Qt 5.3.2 兼容等迭代记录；该目录当前由 `.gitignore` 忽略，仅存在于本地工作区）。
+- v1.1 验证：Qt 5.3.2 arm64 交叉构建通过（含 md4c 链接、rpath、post-link 拷贝）；主机 Qt 5.15 + x86_64 md4c 0.5.3 临时构建下，离屏单元测试（防抖/UTF-8 跨块/结构渲染/abort/finish 幂等/滚动跟随/截断）与 MainWindow 集成测试（历史、New Chat、两轮流式 Markdown、停止）均通过；颜色能力专项测试 4 组通过（整段 `<font>`/`<span>` 着色与非法颜色拒绝、`<script>`/`<img>` 转义、颜色标签跨字节块拆分隐藏与未闭合期间持续着色、闭合后恢复默认前景色、`a < b` 与代码块字面量不被误解析）；测试工程未纳入仓库。
 - 后端接口契约：此前提供的 `QT_INTEGRATION.md`（JSONL 事件、命令矩阵、Qt 5.3.2 适配要求）。该文件当前未出现在工作区，部署归档状态待确认。

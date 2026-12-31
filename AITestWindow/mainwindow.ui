@@ -117,9 +117,9 @@
        </property>
        <layout class="QVBoxLayout" name="chatLayout">
         <item>
-         <widget class="QPlainTextEdit" name="chat">
+         <widget class="StreamMarkdownView" name="chat">
           <property name="lineWrapMode">
-           <enum>QPlainTextEdit::WidgetWidth</enum>
+           <enum>QTextEdit::WidgetWidth</enum>
           </property>
           <property name="readOnly">
            <bool>true</bool>
@@ -155,7 +155,7 @@
            </item>
            <item>
             <property name="text">
-             <string>急停报警怎样消除？</string>
+             <string>急停报警怎样消除？在回传的字节流中以markdown格式将重点部分以不同颜色标出。</string>
             </property>
            </item>
           </widget>
@@ -301,6 +301,13 @@
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>StreamMarkdownView</class>
+   <extends>QTextBrowser</extends>
+   <header>streammarkdownview.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
+#include "streammarkdownview.h"
 #include <QApplication>
 #include <QCloseEvent>
 #include <QEvent>
@@ -43,6 +44,25 @@
 #endif
 
 namespace {
+QString escapeMarkdownInline(const QString &text)
+{
+    static const QString special = QStringLiteral("\\`*_{}[]()#+-.!>|~");
+    QString out;
+    out.reserve(text.size() + 16);
+    for (int i = 0; i < text.size(); ++i) {
+        const QChar ch = text.at(i);
+        if (ch != QLatin1Char('\n') && ch != QLatin1Char('\r') && special.contains(ch))
+            out.append(QLatin1Char('\\'));
+        out.append(ch);
+    }
+    return out;
+}
+
+QString userTurnMarkdown(const QString &question)
+{
+    return QStringLiteral("You: %1\n\nAnswer:\n\n").arg(escapeMarkdownInline(question));
+}
+
 QString readableJson(const QString &text)
 {
     QJsonParseError error;
@@ -267,6 +287,12 @@ void MainWindow::append(QPlainTextEdit *edit, const QString &text)
     if (follow) bar->setValue(bar->maximum());
 }
 
+void MainWindow::appendChatMarkdown(const QString &markdown)
+{
+    if (markdown.isEmpty()) return;
+    chat_->appendBytes(markdown.toUtf8());
+}
+
 bool MainWindow::consume(QByteArray &buffer, const QByteArray &data,
                          const std::function<void(const QJsonObject &)> &receive)
 {
@@ -373,6 +399,7 @@ void MainWindow::finishQuery(int code)
         status_->setText(kind == Query::History ? QStringLiteral("History loaded (incomplete turns are not resumed).")
                                                : QStringLiteral("Ready - select a session or send a new question"));
     }
+    if (kind == Query::History) chat_->finishStream();
     updateControls();
     if (closing_) close();
 }
@@ -419,7 +446,7 @@ void MainWindow::finishSwitch()
 void MainWindow::finishHistoryTurn()
 {
     if (lastHistoryTurn_.isEmpty()) return;
-    append(chat_, historyIncomplete_ ? QStringLiteral("\n[Incomplete]\n\n") : QStringLiteral("\n\n"));
+    appendChatMarkdown(historyIncomplete_ ? QStringLiteral("\n[Incomplete]\n\n") : QStringLiteral("\n\n"));
     if (historyIncomplete_) append(think_, QStringLiteral("\n[Incomplete]\n"));
     lastHistoryTurn_.clear(); historyIncomplete_ = false;
 }
@@ -431,10 +458,10 @@ void MainWindow::onHistoryMessage(const QJsonObject &event)
     if (event.value("turn_status").toString() != "complete") historyIncomplete_ = true;
     const auto role = event.value("role").toString();
     if (role == "user") {
-        append(chat_, QStringLiteral("You: %1\n\nAnswer: ").arg(event.value("content").toString()));
+        appendChatMarkdown(userTurnMarkdown(event.value("content").toString()));
         append(think_, QStringLiteral("\nTurn %1 - %2\n").arg(roundNumber_).arg(event.value("content").toString()));
     } else if (role == "assistant") {
-        append(chat_, event.value("content").toString());
+        appendChatMarkdown(event.value("content").toString());
         append(think_, event.value("reasoning_content").toString());
         for (const auto &value : event.value("tool_calls").toArray()) {
             const auto call = value.toObject(), fn = call.value("function").toObject();
@@ -458,7 +485,7 @@ void MainWindow::sendQuestion()
     input_->clear(); pendingInput_ = question;
     selectedTurn_ = "live_" + QString::number(++liveSequence_);
     ++roundNumber_; roundOpen_ = true; generating_ = true;
-    append(chat_, QStringLiteral("You: %1\n\nAnswer: ").arg(question));
+    appendChatMarkdown(userTurnMarkdown(question));
     append(think_, QStringLiteral("\nTurn %1 - %2\n").arg(roundNumber_).arg(question));
     status_->setText(QStringLiteral("Generating..."));
     if (agent_->state() == QProcess::Running) writeQuestion();
@@ -499,7 +526,7 @@ void MainWindow::onAgentEvent(const QJsonObject &event)
     }
     if (type == "error") { finishRound(event.value("text").toString()); return; }
     if (!roundOpen_) return;
-    if (type == "answer") append(chat_, event.value("text").toString());
+    if (type == "answer") appendChatMarkdown(event.value("text").toString());
     else if (type == "think") append(think_, event.value("text").toString());
     else if (type == "tool_call") {
         showTool(selectedTurn_, event.value("id").toString(), event.value("name").toString(), event.value("args").toString(), QString(), false);
@@ -511,7 +538,8 @@ void MainWindow::onAgentEvent(const QJsonObject &event)
 void MainWindow::finishRound(const QString &error)
 {
     if (roundOpen_) {
-        append(chat_, error.isEmpty() ? QStringLiteral("\n\n") : QStringLiteral("\n[Incomplete: %1]\n\n").arg(error));
+        appendChatMarkdown(error.isEmpty() ? QStringLiteral("\n\n") : QStringLiteral("\n[Incomplete: %1]\n\n").arg(error));
+        chat_->finishStream();
         if (!error.isEmpty()) {
             for (auto it = tools_.begin(); it != tools_.end(); ++it) {
                 if (it.key().startsWith(selectedTurn_ + '/') && it->result.isEmpty())
@@ -531,6 +559,7 @@ void MainWindow::stopGeneration()
     if (stopping_) return;
     if (agent_->state() == QProcess::NotRunning) { finishRound(QStringLiteral("Stopped")); return; }
     stopping_ = true; startupTimer_->stop(); pendingInput_.clear();
+    chat_->abortStream();
     status_->setText(QStringLiteral("Stopping, saving partial output...")); updateControls();
     agent_->terminate(); stopTimer_->start();
 }
@@ -585,7 +614,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     closing_ = true; updateControls(); event->ignore();
     if (query_->state() != QProcess::NotRunning) query_->terminate();
     if (agent_->state() != QProcess::NotRunning) {
-        stopping_ = true; agent_->terminate(); stopTimer_->start();
+        stopping_ = true; chat_->abortStream(); agent_->terminate(); stopTimer_->start();
     }
 }
 
